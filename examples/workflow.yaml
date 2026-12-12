@@ -1,0 +1,9 @@
+# A workflow for the basic.yaml scale set. Put it in your repository at
+# .forgejo/workflows/hello.yml (this file is not a Kubernetes manifest).
+on: [push]
+jobs:
+  hello:
+    runs-on: k8s
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Hello from $(hostname)"

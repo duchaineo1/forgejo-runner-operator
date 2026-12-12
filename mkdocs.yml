@@ -1,0 +1,41 @@
+site_name: forgejo-runner-operator
+site_description: A Kubernetes operator to run Forgejo Actions jobs in ephemeral pods
+site_url: https://duchaineo1.github.io/forgejo-runner-operator/
+repo_url: https://github.com/duchaineo1/forgejo-runner-operator
+repo_name: duchaineo1/forgejo-runner-operator
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - content.code.copy
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Resources:
+      - RunnerScaleSet: runnerscaleset.md
+      - EphemeralRunner: ephemeralrunner.md
+  - Container modes: container-modes.md
+  - Examples: examples.md
+  - Design: design.md
