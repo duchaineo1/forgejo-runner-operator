@@ -72,9 +72,6 @@ Push it and watch a runner come and go:
 kubectl -n ci get runnerscaleset,ephemeralrunners,pods -w
 ```
 
-!!! note
-    Until the `RunnerScaleSet` controller lands, you can create an [`EphemeralRunner`](ephemeralrunner.md#creating-one-by-hand) by hand to try out the runner lifecycle.
-
 !!! tip "Pick labels no other runner has"
     Forgejo gives a job to any runner whose labels cover its `runs-on`. If a static runner on the same scope also advertises `k8s`, it can take the job first.
 

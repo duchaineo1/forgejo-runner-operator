@@ -23,6 +23,8 @@ type fakeForgejo struct {
 	jobs    []forgejo.Job
 	// failRegister makes registration answer 500.
 	failRegister bool
+	// forbid makes every request answer 403, like a token that doesn't own the scope.
+	forbid bool
 }
 
 func newFakeForgejo() *fakeForgejo {
@@ -38,6 +40,10 @@ func (f *fakeForgejo) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if r.Header.Get("Authorization") != "token test-token" {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if f.forbid {
+		http.Error(w, `{"message":"user should be the owner of the repo"}`, http.StatusForbidden)
 		return
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, fakeRunnersPath)
@@ -133,4 +139,26 @@ func (f *fakeForgejo) registered() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return int(f.nextID)
+}
+
+func (f *fakeForgejo) setJobs(jobs ...forgejo.Job) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.jobs = jobs
+}
+
+func (f *fakeForgejo) setForbid(v bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.forbid = v
+}
+
+// addRunner registers a runner directly, as if someone else (or a crashed
+// operator) had.
+func (f *fakeForgejo) addRunner(name, description string) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	f.runners[f.nextID] = &forgejo.Runner{ID: f.nextID, Name: name, Description: description, Ephemeral: true, Status: "idle"}
+	return f.nextID
 }

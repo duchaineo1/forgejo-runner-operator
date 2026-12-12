@@ -38,6 +38,7 @@ linters:
         path: internal/*
       - linters:
           - goconst
+          - prealloc
         path: _test\.go
     paths:
       - third_party$

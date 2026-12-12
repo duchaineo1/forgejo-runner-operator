@@ -220,6 +220,7 @@ type RunnerScaleSetStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=rss
+// +kubebuilder:validation:XValidation:rule="self.metadata.name.size() <= 46",message="name must be at most 46 characters: runner names add a suffix and must fit in a 63-character label value"
 // +kubebuilder:printcolumn:name="Min",type=integer,JSONPath=`.spec.minRunners`
 // +kubebuilder:printcolumn:name="Max",type=integer,JSONPath=`.spec.maxRunners`
 // +kubebuilder:printcolumn:name="Waiting",type=integer,JSONPath=`.status.waitingJobs`

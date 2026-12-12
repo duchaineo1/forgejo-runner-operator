@@ -1,6 +1,6 @@
 # EphemeralRunner
 
-An `EphemeralRunner` is one runner registered in Forgejo and the pod that runs **at most one job** with it. [`RunnerScaleSet`](runnerscaleset.md)s create them, and you normally only read them. Until the RunnerScaleSet controller lands, you can [create one by hand](#creating-one-by-hand).
+An `EphemeralRunner` is one runner registered in Forgejo and the pod that runs **at most one job** with it. [`RunnerScaleSet`](runnerscaleset.md)s create them, and you normally only read them.
 
 ```console
 $ kubectl get ephemeralrunners
@@ -51,7 +51,7 @@ A runner that stays `Registered` while its job waits is normal when the job is h
 
 ## Creating one by hand
 
-To try the runner lifecycle without a scale set, create an EphemeralRunner directly. With no `jobHandle`, it takes any job its labels can serve:
+To try the runner lifecycle without a scale set, for example while debugging, create an EphemeralRunner directly. Nothing deletes it when it finishes. With no `jobHandle`, it takes any job its labels can serve:
 
 ```yaml
 apiVersion: actions.duchaine.dev/v1alpha1
