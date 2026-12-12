@@ -1,0 +1,25 @@
+# Trivy findings accepted for this project, with the reason. Trivy reads
+# this file by default; keep it to things that are true by design, and fix
+# everything else.
+
+# KSV-0041 "Manage secrets": the operator creates one credentials Secret per
+# runner (holding its ephemeral Forgejo token) and reads the Forgejo token
+# Secret named in each RunnerScaleSet.
+KSV-0041
+
+# KSV-0048 "Manage Kubernetes workloads and pods": creating one pod per job
+# is what the operator does.
+KSV-0048
+
+# KSV-0125 "Restrict container images to trusted registries": which
+# registries are trusted is the installing cluster's policy, not the chart's.
+KSV-0125
+
+# KSV-0013 "Image tag :latest": only the kustomize placeholder in
+# config/manager (controller:latest), which `make deploy IMG=...` replaces.
+# The Helm chart defaults to the chart's appVersion.
+KSV-0013
+
+# DS-0026 "No HEALTHCHECK": Kubernetes ignores Docker HEALTHCHECK; the
+# manager has liveness and readiness probes on /healthz and /readyz.
+DS-0026

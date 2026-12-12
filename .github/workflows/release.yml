@@ -1,0 +1,164 @@
+name: Build and Release
+on:
+  # Daily instead of on push: Renovate merges its weekly PRs one at a time
+  # through Monday, and a release per merge cut several in a row. One run a
+  # day releases whatever landed since the last tag, and does nothing when
+  # nothing did. 03:00 UTC is late evening in Toronto, after Monday's last
+  # merge and before the next Renovate window opens.
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+concurrency:
+  group: release
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/forgejo-runner-operator
+  CHART_NAME: forgejo-runner-operator
+  REGISTRY: ghcr.io
+jobs:
+  changes:
+    name: Anything to release
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.diff.outputs.release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      # Only changes that end up in the image or the chart cut a release;
+      # ci/docs-only commits don't.
+      - name: Diff against the last tag
+        id: diff
+        run: |
+          LATEST=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$LATEST" ] && git diff --quiet "$LATEST" HEAD -- \
+              api cmd internal config dist/chart go.mod go.sum Dockerfile; then
+            echo "Nothing to release since $LATEST"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # PR checks ran on each branch; run the suites again on the commit that
+  # actually ships, with every merge since the last tag in it.
+  test:
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    uses: ./.github/workflows/test.yml
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    uses: ./.github/workflows/e2e.yml
+
+  chart:
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    uses: ./.github/workflows/test-chart.yml
+
+  build-and-release:
+    needs: [test, e2e, chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: 'go.mod'
+      
+      - name: Determine next version
+        id: vars
+        run: |
+          LATEST=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+          VERSION="${LATEST#v}"
+          IFS='.' read -r major minor patch <<< "$VERSION"
+
+          # Bump from the conventional-commit squash titles since the last tag:
+          #   type!: / BREAKING CHANGE: -> major
+          #   feat:                     -> minor
+          #   anything else (fix, chore(deps), ...) -> patch
+          RANGE="$LATEST..HEAD"
+          [ "$LATEST" = "v0.0.0" ] && RANGE="HEAD"
+          SUBJECTS=$(git log "$RANGE" --format=%s)
+          BODIES=$(git log "$RANGE" --format=%b)
+          if grep -qE '^[a-z]+(\([^)]*\))?!:' <<< "$SUBJECTS" || grep -qE '^BREAKING[ -]CHANGE:' <<< "$BODIES"; then
+            NEW_TAG="v$((major + 1)).0.0"
+          elif grep -qE '^feat(\([^)]*\))?:' <<< "$SUBJECTS"; then
+            NEW_TAG="v${major}.$((minor + 1)).0"
+          else
+            NEW_TAG="v${major}.${minor}.$((patch + 1))"
+          fi
+          echo "Bumping from $LATEST to $NEW_TAG"
+          echo "TAG=$NEW_TAG" >> "$GITHUB_OUTPUT"
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.TAG }}
+            ${{ env.IMAGE_NAME }}:latest
+      
+      - name: Update Helm chart versions
+        env:
+          TAG: ${{ steps.vars.outputs.TAG }}
+        run: |
+          VERSION=${TAG#v}
+          
+          # Update Chart.yaml
+          yq eval -i ".version = \"$VERSION\"" dist/chart/Chart.yaml
+          yq eval -i ".appVersion = \"$TAG\"" dist/chart/Chart.yaml
+          
+          # Update values.yaml with tagged image
+          yq eval -i ".controllerManager.container.image.repository = \"$IMAGE_NAME\"" dist/chart/values.yaml
+          yq eval -i ".controllerManager.container.image.tag = \"$TAG\"" dist/chart/values.yaml
+          
+          echo "Updated chart to version $VERSION with image tag $TAG"
+      
+      - name: Package Helm chart
+        env:
+          TAG: ${{ steps.vars.outputs.TAG }}
+        run: |
+          helm package dist/chart
+      
+      - name: Push Helm chart to GHCR (OCI)
+        env:
+          TAG: ${{ steps.vars.outputs.TAG }}
+        run: |
+          helm registry login $REGISTRY -u ${{ github.actor }} --password ${{ secrets.GITHUB_TOKEN }}
+          helm push $CHART_NAME-${TAG#v}.tgz oci://$REGISTRY/${{ github.repository_owner }}
+      
+      # Tag through the Releases API, not `git push`: a pushed tag whose commits
+      # touch .github/workflows is rejected for GITHUB_TOKEN, which can never
+      # hold the `workflows` permission.
+      - name: Create GitHub release and tag
+        env:
+          TAG: ${{ steps.vars.outputs.TAG }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes

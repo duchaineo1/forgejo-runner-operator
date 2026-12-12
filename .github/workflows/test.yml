@@ -1,23 +1,25 @@
-name: Tests
+name: Unit Tests
 
 on:
-  push:
   pull_request:
+  push:
+    branches:
+      - main
+  # release.yml runs this on the commit it is about to release
+  workflow_call:
 
 jobs:
   test:
-    name: Run on Ubuntu
+    name: Unit Tests (envtest)
     runs-on: ubuntu-latest
     steps:
-      - name: Clone the code
-        uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version-file: go.mod
 
-      - name: Running Tests
-        run: |
-          go mod tidy
-          make test
+      - name: Run unit tests
+        run: make test
