@@ -65,6 +65,35 @@ spec:
           spec:
             description: spec defines the desired state of EphemeralRunner
             properties:
+              cache:
+                description: |-
+                  Cache points the runner at a shared actions/cache server. The scale
+                  set fills it in when its cache is on. Without it, each runner has its
+                  own cache, which goes away with the pod.
+                properties:
+                  secretRef:
+                    description: |-
+                      SecretRef is the Secret key holding the secret shared with the
+                      cache server, which the runner signs its requests with.
+                    properties:
+                      key:
+                        default: token
+                        description: Key in the Secret.
+                        type: string
+                      name:
+                        description: Name of the Secret.
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  url:
+                    description: URL of the cache server, such as http://ci-cache.ci.svc:4000.
+                    pattern: ^https?://
+                    type: string
+                required:
+                - secretRef
+                - url
+                type: object
               config:
                 description: |-
                   Config is a forgejo-runner config file (the runner, container and

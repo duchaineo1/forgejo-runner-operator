@@ -73,8 +73,11 @@ type RunnerScaleSetReconciler struct {
 // +kubebuilder:rbac:groups=actions.duchaine.dev,resources=runnerscalesets/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=actions.duchaine.dev,resources=runnerscalesets/finalizers,verbs=update
 // +kubebuilder:rbac:groups=actions.duchaine.dev,resources=ephemeralrunners,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=services;persistentvolumeclaims,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile polls Forgejo for waiting jobs and sizes the runner pool to them.
 func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -96,6 +99,18 @@ func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	poll := rss.Spec.PollInterval.Duration
 	if poll <= 0 {
 		poll = defaultPollInterval
+	}
+
+	// Before Forgejo is asked anything: the cache follows the spec even
+	// while Forgejo is unreachable.
+	cacheCond, err := r.reconcileCache(ctx, &rss)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if cacheCond != nil {
+		meta.SetStatusCondition(&rss.Status.Conditions, *cacheCond)
+	} else {
+		meta.RemoveStatusCondition(&rss.Status.Conditions, ConditionCacheReady)
 	}
 
 	fc, err := r.forgejoClient(ctx, &rss)
@@ -121,7 +136,7 @@ func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return ctrl.Result{}, err
 	}
 	now := r.now()
-	hash := templateHash(&rss.Spec.RunnerTemplate)
+	hash := templateHash(&rss.Spec.RunnerTemplate, runnerCacheRef(&rss))
 	plan := planScale(servableJobs, runners, int(rss.Spec.MinRunners), int(rss.Spec.MaxRunners), hash, now)
 
 	for _, er := range plan.Delete {
@@ -218,6 +233,7 @@ func (r *RunnerScaleSetReconciler) createRunner(
 			JobHandle:      handle,
 			JobID:          jobID,
 			TemplateHash:   hash,
+			Cache:          runnerCacheRef(rss),
 		},
 	}
 	if err := controllerutil.SetControllerReference(rss, er, r.Scheme); err != nil {

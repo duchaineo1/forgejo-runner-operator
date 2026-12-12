@@ -20,6 +20,14 @@ spec:
     - "ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-latest"
   minRunners: 0
   maxRunners: 10
+  cache:                            # shared actions/cache server
+    size: 20Gi
+    storageClassName: fast-ssd
+    resources:
+      requests: { cpu: 50m, memory: 64Mi }
+      limits: { memory: 512Mi }
+    nodeSelector:
+      kubernetes.io/arch: amd64
   pollInterval: 10s
   runnerImage: code.forgejo.org/forgejo/runner:13.3.0
   containerMode: DinD

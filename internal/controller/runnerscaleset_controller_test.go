@@ -22,8 +22,12 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -245,5 +249,94 @@ var _ = Describe("RunnerScaleSet controller", func() {
 		rss := newScaleSet(0, 1)
 		rss.Name = "a-scale-set-name-that-is-far-too-long-for-runners"
 		Expect(k8sClient.Create(ctx, rss)).NotTo(Succeed())
+	})
+
+	It("runs a cache server for the set and points its runners at it", func() {
+		rss := newScaleSet(0, 10)
+		rss.Spec.Cache = &actionsv1alpha1.CacheConfig{}
+		Expect(k8sClient.Create(ctx, rss)).To(Succeed())
+		fake.setJobs(job(1, "h-1"))
+
+		reconcileSet(rss)
+		key := client.ObjectKey{Namespace: namespace, Name: "linux-cache"}
+		secret := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, key, secret)).To(Succeed())
+		Expect(secret.Data[CacheSecretKey]).To(HaveLen(64))
+		pvc := &corev1.PersistentVolumeClaim{}
+		Expect(k8sClient.Get(ctx, key, pvc)).To(Succeed())
+		Expect(pvc.Spec.Resources.Requests.Storage().String()).To(Equal("10Gi"))
+		dep := &appsv1.Deployment{}
+		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
+		Expect(metav1.IsControlledBy(dep, rss)).To(BeTrue())
+		Expect(k8sClient.Get(ctx, key, &corev1.Service{})).To(Succeed())
+		Expect(k8sClient.Get(ctx, key, &networkingv1.NetworkPolicy{})).To(Succeed())
+
+		er := runners()[0]
+		Expect(er.Spec.Cache).NotTo(BeNil())
+		Expect(er.Spec.Cache.URL).To(Equal("http://linux-cache." + namespace + ".svc:4000"))
+		Expect(er.Spec.Cache.SecretRef).To(Equal(actionsv1alpha1.SecretKeyRef{Name: "linux-cache", Key: CacheSecretKey}))
+
+		got := &actionsv1alpha1.RunnerScaleSet{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(rss), got)).To(Succeed())
+		cond := meta.FindStatusCondition(got.Status.Conditions, ConditionCacheReady)
+		Expect(cond).NotTo(BeNil())
+		Expect(cond.Status).To(Equal(metav1.ConditionFalse), "envtest runs no pods, so the server never becomes available")
+
+		By("leaving unchanged objects alone")
+		rv := dep.ResourceVersion
+		reconcileSet(rss)
+		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
+		Expect(dep.ResourceVersion).To(Equal(rv))
+
+		By("keeping the secret across reconciles")
+		again := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, key, again)).To(Succeed())
+		Expect(again.Data[CacheSecretKey]).To(Equal(secret.Data[CacheSecretKey]))
+
+		By("updating the server when the spec changes, even if the volume can't grow")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(rss), got)).To(Succeed())
+		got.Spec.Cache.Size = resource.MustParse("20Gi")
+		got.Spec.Cache.NodeSelector = map[string]string{"kubernetes.io/hostname": "worker"}
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+		reconcileSet(rss)
+		// The API server only grows bound claims of expandable storage
+		// classes, which envtest has none of: refused, and not fatal.
+		Expect(k8sClient.Get(ctx, key, pvc)).To(Succeed())
+		Expect(pvc.Spec.Resources.Requests.Storage().String()).To(Equal("10Gi"))
+		Expect(k8sClient.Get(ctx, key, dep)).To(Succeed())
+		Expect(dep.Spec.Template.Spec.NodeSelector).To(HaveKeyWithValue("kubernetes.io/hostname", "worker"))
+
+		By("removing it all when the cache is turned off")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(rss), got)).To(Succeed())
+		got.Spec.Cache = nil
+		Expect(k8sClient.Update(ctx, got)).To(Succeed())
+		reconcileSet(rss)
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, &appsv1.Deployment{}))).To(BeTrue())
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, &corev1.Service{}))).To(BeTrue())
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, &networkingv1.NetworkPolicy{}))).To(BeTrue())
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, &corev1.Secret{}))).To(BeTrue())
+		// The pvc-protection finalizer holds the claim until no pod uses it;
+		// envtest runs nothing to remove it.
+		pvc = &corev1.PersistentVolumeClaim{}
+		if err := k8sClient.Get(ctx, key, pvc); err == nil {
+			Expect(pvc.DeletionTimestamp.IsZero()).To(BeFalse())
+		} else {
+			Expect(apierrors.IsNotFound(err)).To(BeTrue())
+		}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(rss), got)).To(Succeed())
+		Expect(meta.FindStatusCondition(got.Status.Conditions, ConditionCacheReady)).To(BeNil())
+	})
+
+	It("does not take over a cache object it didn't create", func() {
+		Expect(k8sClient.Create(ctx, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "linux-cache", Namespace: namespace},
+			StringData: map[string]string{CacheSecretKey: "someone-elses"},
+		})).To(Succeed())
+		rss := newScaleSet(0, 10)
+		rss.Spec.Cache = &actionsv1alpha1.CacheConfig{}
+		Expect(k8sClient.Create(ctx, rss)).To(Succeed())
+
+		_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(rss)})
+		Expect(err).To(MatchError(ContainSubstring("does not belong to this scale set")))
 	})
 })

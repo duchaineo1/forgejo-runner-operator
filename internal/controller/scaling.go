@@ -66,8 +66,14 @@ func idleRunnerNames(scaleSet string, runners []*actionsv1alpha1.EphemeralRunner
 }
 
 // templateHash identifies the runner settings an EphemeralRunner was built from.
-func templateHash(t *actionsv1alpha1.RunnerTemplate) string {
+func templateHash(t *actionsv1alpha1.RunnerTemplate, cache *actionsv1alpha1.RunnerCacheRef) string {
 	b, _ := json.Marshal(t)
+	if cache != nil {
+		// Only when set, so turning the cache on doesn't change the hash
+		// of sets without one.
+		c, _ := json.Marshal(cache)
+		b = append(b, c...)
+	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])[:10]
 }
