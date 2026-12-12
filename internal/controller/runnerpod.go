@@ -23,14 +23,14 @@ const (
 	LabelEphemeralRunner = "actions.duchaine.dev/ephemeral-runner"
 	LabelTemplateHash    = "actions.duchaine.dev/template-hash"
 
-	// Keys of the per-runner credentials Secret.
+	// Keys of the per-runner credentials Secret (key names, not credentials).
 	SecretKeyToken    = "token"
 	SecretKeyUUID     = "uuid"
 	SecretKeyRunnerID = "runner-id"
-	SecretKeyConfig   = "config.yaml"
+	SecretKeyConfig   = "config.yaml" // #nosec G101 -- a key name
 
 	credentialsVolume = "runner-credentials"
-	credentialsPath   = "/run/forgejo-runner"
+	credentialsPath   = "/run/forgejo-runner" // #nosec G101 -- a mount path
 	dindSocketVolume  = "dind-socket"
 	dindSocketDir     = "/run/dind"
 	dindStorageVolume = "dind-storage"

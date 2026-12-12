@@ -1,7 +1,7 @@
 # forgejo-runner-operator
 
-[![Tests](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/test.yml/badge.svg?branch=main&event=push)](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/test.yml)
-[![E2E Tests](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/test-e2e.yml/badge.svg?branch=main&event=push)](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/test-e2e.yml)
+[![Unit Tests](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/test.yml/badge.svg?branch=main&event=push)](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/test.yml)
+[![E2E Tests](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/e2e.yml/badge.svg?branch=main&event=push)](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/e2e.yml)
 [![Lint](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/duchaineo1/forgejo-runner-operator/actions/workflows/lint.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 

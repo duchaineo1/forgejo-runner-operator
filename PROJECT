@@ -6,6 +6,8 @@ cliVersion: 4.9.0
 domain: duchaine.dev
 layout:
 - go.kubebuilder.io/v4
+plugins:
+  helm.kubebuilder.io/v1-alpha: {}
 projectName: forgejo-runner-operator
 repo: github.com/duchaineo1/forgejo-runner-operator
 resources:
