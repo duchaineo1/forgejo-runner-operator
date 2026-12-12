@@ -1,0 +1,20 @@
+# Runners for every repository of an organization, with the labels most
+# GitHub-style workflows expect. The token must belong to an organization
+# owner and have the write:organization permission.
+apiVersion: actions.duchaine.dev/v1alpha1
+kind: RunnerScaleSet
+metadata:
+  name: org-linux
+spec:
+  forgejo:
+    url: https://code.example.com
+    scope:
+      kind: Organization
+      owner: my-org
+    tokenSecretRef:
+      name: forgejo-token
+  labels:
+    - "docker:docker://node:24-bookworm"
+    - "ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-latest"
+  minRunners: 1
+  maxRunners: 20
