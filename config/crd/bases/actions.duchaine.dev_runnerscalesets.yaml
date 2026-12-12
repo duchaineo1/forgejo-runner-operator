@@ -65,6 +65,12 @@ spec:
           spec:
             description: spec defines the desired state of RunnerScaleSet
             properties:
+              config:
+                description: |-
+                  Config is a forgejo-runner config file (the runner, container and
+                  cache sections; see `forgejo-runner generate-config`). The connection
+                  to Forgejo is set by the operator and must not be in it.
+                type: string
               containerMode:
                 default: DinD
                 description: ContainerMode picks how job steps execute.
@@ -266,11 +272,6 @@ spec:
                 default: code.forgejo.org/forgejo/runner:13.3.0
                 description: RunnerImage is the forgejo-runner image (>= 12.8, for
                   one-job).
-                type: string
-              runnerNamePrefix:
-                description: |-
-                  RunnerNamePrefix is put in front of each runner's name in Forgejo.
-                  Defaults to the RunnerScaleSet's name.
                 type: string
               template:
                 description: |-

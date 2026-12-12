@@ -120,8 +120,10 @@ type DinDConfig struct {
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 }
 
-// RunnerScaleSetSpec defines the desired state of RunnerScaleSet.
-type RunnerScaleSetSpec struct {
+// RunnerTemplate is everything needed to register a runner and build its
+// pod. A RunnerScaleSet copies it into each EphemeralRunner, so a runner can
+// still clean up after its scale set is gone.
+type RunnerTemplate struct {
 	// Forgejo connection and registration scope.
 	Forgejo ForgejoConfig `json:"forgejo"`
 
@@ -131,10 +133,38 @@ type RunnerScaleSetSpec struct {
 	// +kubebuilder:validation:MinItems=1
 	Labels []string `json:"labels"`
 
-	// RunnerNamePrefix is put in front of each runner's name in Forgejo.
-	// Defaults to the RunnerScaleSet's name.
+	// RunnerImage is the forgejo-runner image (>= 12.8, for one-job).
+	// +kubebuilder:default="code.forgejo.org/forgejo/runner:13.3.0"
 	// +optional
-	RunnerNamePrefix string `json:"runnerNamePrefix,omitempty"`
+	RunnerImage string `json:"runnerImage,omitempty"`
+
+	// ContainerMode picks how job steps execute.
+	// +kubebuilder:default=DinD
+	// +optional
+	ContainerMode ContainerMode `json:"containerMode,omitempty"`
+
+	// DinD tunes the dind sidecar (DinD mode only).
+	// +optional
+	DinD *DinDConfig `json:"dind,omitempty"`
+
+	// Config is a forgejo-runner config file (the runner, container and
+	// cache sections; see `forgejo-runner generate-config`). The connection
+	// to Forgejo is set by the operator and must not be in it.
+	// +optional
+	Config string `json:"config,omitempty"`
+
+	// Template is merged into every runner pod. A container named "runner"
+	// in it is merged with the one the operator builds, so its resources,
+	// env and volume mounts apply to the runner itself.
+	// +kubebuilder:pruning:PreserveUnknownFields
+	// +kubebuilder:validation:Schemaless
+	// +optional
+	Template corev1.PodTemplateSpec `json:"template,omitempty"`
+}
+
+// RunnerScaleSetSpec defines the desired state of RunnerScaleSet.
+type RunnerScaleSetSpec struct {
+	RunnerTemplate `json:",inline"`
 
 	// MinRunners is how many idle runners to keep waiting for work.
 	// +kubebuilder:validation:Minimum=0
@@ -152,28 +182,6 @@ type RunnerScaleSetSpec struct {
 	// +kubebuilder:default="10s"
 	// +optional
 	PollInterval metav1.Duration `json:"pollInterval,omitempty"`
-
-	// RunnerImage is the forgejo-runner image (>= 12.8, for one-job).
-	// +kubebuilder:default="code.forgejo.org/forgejo/runner:13.3.0"
-	// +optional
-	RunnerImage string `json:"runnerImage,omitempty"`
-
-	// ContainerMode picks how job steps execute.
-	// +kubebuilder:default=DinD
-	// +optional
-	ContainerMode ContainerMode `json:"containerMode,omitempty"`
-
-	// DinD tunes the dind sidecar (DinD mode only).
-	// +optional
-	DinD *DinDConfig `json:"dind,omitempty"`
-
-	// Template is merged into every runner pod. A container named "runner"
-	// in it is merged with the one the operator builds, so its resources,
-	// env and volume mounts apply to the runner itself.
-	// +kubebuilder:pruning:PreserveUnknownFields
-	// +kubebuilder:validation:Schemaless
-	// +optional
-	Template corev1.PodTemplateSpec `json:"template,omitempty"`
 }
 
 // RunnerScaleSetStatus defines the observed state of RunnerScaleSet.
@@ -245,8 +253,4 @@ type RunnerScaleSetList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitzero"`
 	Items           []RunnerScaleSet `json:"items"`
-}
-
-func init() {
-	SchemeBuilder.Register(&RunnerScaleSet{}, &RunnerScaleSetList{})
 }
