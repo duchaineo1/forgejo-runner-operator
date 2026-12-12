@@ -2,9 +2,6 @@
 
 A `RunnerScaleSet` is a pool of ephemeral runners that serve one set of labels at one Forgejo scope. The operator polls Forgejo for waiting jobs that the labels can serve and starts one [`EphemeralRunner`](ephemeralrunner.md) per job, up to `maxRunners`.
 
-!!! warning "In development"
-    The API below is in place, but the controller that acts on it is not finished yet.
-
 ```yaml
 apiVersion: actions.duchaine.dev/v1alpha1
 kind: RunnerScaleSet
@@ -27,6 +24,21 @@ spec:
   dind:
     mtu: 1450
 ```
+
+## How it scales
+
+Every `pollInterval`, the operator asks Forgejo for the scope's active jobs and:
+
+- **Starts one runner per waiting job** it can serve, bound to that job: Forgejo gives the runner that job and no other. The oldest jobs come first, and the set never runs more than `maxRunners` runners at once. Jobs beyond that wait for a runner to finish.
+- **Keeps `minRunners` idle runners** that take any job they can serve. They save the pod start-up time, at the cost of pods waiting around.
+- **Deletes finished runners.** Succeeded runners go at once. Failed ones stay for an hour so you can look at them (see [EphemeralRunner](ephemeralrunner.md#debugging)).
+- **Cleans up runners that lost their job:** for example when the job was cancelled, or an idle runner took it first.
+
+Changing the spec applies to new runners. Idle runners are replaced. Runners already bound to a job keep the settings they started with.
+
+Deleting a `RunnerScaleSet` deletes its runners and their Forgejo registrations.
+
+The name of a `RunnerScaleSet` can be at most 46 characters long: runner names are built from it.
 
 ## Spec fields
 

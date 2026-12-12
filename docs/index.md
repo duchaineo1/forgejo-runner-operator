@@ -5,7 +5,7 @@ A Kubernetes operator that runs [Forgejo Actions](https://forgejo.org/docs/lates
 It is inspired by GitHub's [actions-runner-controller](https://github.com/actions/actions-runner-controller) (ARC), adapted to what Forgejo offers. Forgejo has no job message queue, but it lets you register runners through its API and bind a runner to one job, so the operator polls the queue and starts a runner per job.
 
 !!! warning "Early development"
-    The `EphemeralRunner` lifecycle works and has been tested against Forgejo 15. The `RunnerScaleSet` controller, which creates runners from the job queue, is still being built. Releases (image and Helm chart) are published to `ghcr.io/duchaineo1`.
+    Both controllers work and have been tested against Forgejo 15, but the API is `v1alpha1` and may still change. Releases (image and Helm chart) are published to `ghcr.io/duchaineo1`.
 
 | Resource | What it manages |
 |---|---|

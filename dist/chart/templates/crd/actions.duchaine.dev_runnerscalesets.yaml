@@ -384,6 +384,10 @@ spec:
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: 'name must be at most 46 characters: runner names add a suffix
+            and must fit in a 63-character label value'
+          rule: self.metadata.name.size() <= 46
     served: true
     storage: true
     subresources:

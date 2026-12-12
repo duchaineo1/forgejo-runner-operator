@@ -1,6 +1,6 @@
 # Design
 
-Status: the EphemeralRunner part is implemented and was tested against Forgejo 15.0.12 with runner 13.3.0. The RunnerScaleSet part is still being built. Open questions are at the end.
+Status: implemented, and tested against Forgejo 15.0.12 with runner 13.3.0. Open questions are at the end.
 
 ## Goal
 
@@ -67,16 +67,34 @@ hash are replaced.
 
 Each `pollInterval`:
 
-1. List active jobs at the scope, filtered by the set's label names (Forgejo
-   returns only jobs whose every `runs_on` label is in the list).
+1. List active jobs at the scope, filtered by the set's label names. Forgejo
+   returns only jobs whose every `runs_on` label is in the list, and the
+   controller checks again. "Active" means waiting *or* running: a running
+   job stays in the list with its `task_id`.
 2. Desired = one EphemeralRunner per `waiting` job handle that does not
    already have one, plus enough idle (handle-less) runners to reach
    `minRunners`. The total is capped at `maxRunners`, oldest jobs first.
-3. Create the missing EphemeralRunners. Delete runners whose handle is no
-   longer active and which never got their job (cancelled, or taken by
-   someone else). Delete idle runners with a stale `templateHash`.
-4. Write counts and a `Ready` condition (token works, scope reachable) to
-   status.
+3. Create the missing EphemeralRunners. Delete finished ones (Failed ones
+   after an hour, so they can be inspected) and idle runners with a stale
+   `templateHash`.
+4. A bound runner whose job is no longer waiting, and which hasn't reported
+   running it, may have lost it (cancelled, or taken by another runner).
+   Forgejo hands a job over before the runner's status catches up: in
+   testing, jobs showed `running` while their runners still said
+   `Registered`. So after a 30-second grace, the controller asks Forgejo for
+   the runner's status and deletes it only if it isn't `active`.
+5. Write counts and a `Ready` condition to status. A 403 from Forgejo comes
+   with a hint about scope ownership.
+
+Runner names are deterministic: `{set}-{hash of the job handle}` for bound
+runners, `{set}-idle-{n}` for idle ones. A reconcile working from a stale
+cache can then not create a second runner for the same job: the create fails
+with AlreadyExists. That is also why set names are limited to 46 characters
+(runner names are used as label values, at most 63).
+
+Status is written with a merge patch. The controller is its only writer, and
+EphemeralRunner events requeue the set often, so updates with optimistic
+locking mostly produced conflicts.
 
 ### EphemeralRunner controller
 
@@ -90,17 +108,19 @@ Each `pollInterval`:
 3. Track the phase from the pod and from Forgejo's runner status
    (`idle` → Registered, `active` → Running).
 4. When the pod finishes: Succeeded or Failed. The scale set deletes finished
-   runners. A finalizer `DELETE`s the Forgejo registration in case the runner
+   runners (Failed ones after an hour). A finalizer `DELETE`s the Forgejo registration in case the runner
    never ran a job (Forgejo only removes ephemeral runners that did).
 
 ### Orphan sweep
 
 Every runner the operator registers carries a description marker
 (`managed-by=forgejo-runner-operator/{namespace}/{scaleset}`). On a slower
-interval, the scale set controller lists `visible=false` runners at its
-scope and deletes those carrying its marker that no EphemeralRunner knows
-about. This covers runners leaked by crashes between register and status
-write.
+interval (10 minutes), the scale set controller lists `visible=false`
+runners at its scope and deletes those carrying its marker whose name
+matches no EphemeralRunner. This covers runners leaked by crashes between
+register and status write. A runner is named after its EphemeralRunner, which
+exists before the runner is registered, so a registration in progress is never
+swept.
 
 ## Container modes
 
@@ -128,16 +148,15 @@ write.
 
 - **Idle runners vs `--handle`.** Handle-less idle runners (`minRunners > 0`)
   can take a job that a handle-bound runner was created for. The bound runner
-  then sees its handle go active-but-not-its-own, and the scale set deletes
-  it, so it self-heals at the cost of a wasted pod. An alternative: warm pods
+  then loses its job, and the scale set deletes it (step 4 above), so it
+  self-heals at the cost of a wasted pod. An alternative: warm pods
   that start dind and wait for the operator to hand them a handle (through a
   file or annotation), then exec one-job.
 - **Token scope.** Forgejo checks ownership, not collaborator rights: a
   repository admin who doesn't own the repository gets `403 user should be
   the owner of the repo`. Still to confirm: the minimal permission per scope
   (`write:admin`, `write:organization`, `write:repository`, `write:user`),
-  and whether a site administrator's token works at every scope. The
-  controller should turn that 403 into a clear condition message.
+  and whether a site administrator's token works at every scope.
 - **Many scale sets on one instance.** Each set polls separately. If that
   gets chatty, share one poll per (url, scope, token) and fan out.
 - **Caches.** Per-pod DinD means a cold image cache every job. Options:

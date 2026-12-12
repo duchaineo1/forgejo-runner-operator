@@ -7,7 +7,7 @@
 
 A Kubernetes operator that runs [Forgejo Actions](https://forgejo.org/docs/latest/user/actions/) jobs in ephemeral pods, one fresh pod per job, inspired by GitHub's [actions-runner-controller](https://github.com/actions/actions-runner-controller).
 
-> **Status: early development.** The runner lifecycle works against Forgejo 15. The `RunnerScaleSet` controller, which scales runners from the job queue, is in progress.
+> **Status: early development.** Scaling from the job queue works against Forgejo 15, but the API is `v1alpha1` and may still change.
 
 **Documentation: https://duchaineo1.github.io/forgejo-runner-operator/**
 
