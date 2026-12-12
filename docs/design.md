@@ -122,6 +122,31 @@ register and status write. A runner is named after its EphemeralRunner, which
 exists before the runner is registered, so a registration in progress is never
 swept.
 
+### Cache
+
+With `spec.cache`, the scale set controller runs forgejo-runner's own
+`cache-server` (a Deployment of one, since the server keeps its index in an
+embedded database), on a PVC, behind a Service and a NetworkPolicy that admits
+only the set's runner pods. It generates a secret once and stores it in a
+Secret.
+
+Runners keep running their cache proxy, which job containers talk to. Pointed
+at the server with `cache.external_server`, the proxy signs every request with
+the repository of the job (an HMAC keyed by the shared secret), and the server
+scopes entries by repository. Pull request runs write under their own
+isolation key. The EphemeralRunner controller writes the server's URL into the
+runner's config, and the secret into the runner's credentials Secret, read
+through `secret_url: file:`. Job containers never see it.
+
+The runner reference (`spec.cache` on the EphemeralRunner) is part of the
+template hash only when set, so turning the cache on replaces idle runners,
+and sets without a cache keep their hash. Objects are rewritten only when the
+hash of their desired spec changes, so polling doesn't produce writes.
+
+Tested in a cluster: a second run in a new pod restored the first run's entry,
+a request with a forged signature was refused, and a pod outside the set could
+not connect.
+
 ## Container modes
 
 - **DinD** (default): privileged `docker:dind` native sidecar. The runner
@@ -159,6 +184,8 @@ swept.
   and whether a site administrator's token works at every scope.
 - **Many scale sets on one instance.** Each set polls separately. If that
   gets chatty, share one poll per (url, scope, token) and fan out.
-- **Caches.** Per-pod DinD means a cold image cache every job. Options:
-  a registry pull-through cache, or a shared PVC for `/var/lib/docker` (not
-  safe for concurrent writers).
+- **Image caches.** `actions/cache` is covered (see Cache above), but per-pod
+  DinD still pulls every job image from scratch. Options: a pull-through
+  registry cache for job images (dind `--registry-mirror` covers Docker Hub
+  only), and a registry-backed BuildKit cache for builds. A shared PVC for
+  `/var/lib/docker` isn't safe for concurrent writers.

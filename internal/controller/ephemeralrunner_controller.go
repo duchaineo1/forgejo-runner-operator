@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -99,6 +101,9 @@ func (r *EphemeralRunnerReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	scope := forgejoScope(er.Spec.Forgejo.Scope)
 
 	uuid, err := r.ensureRegistration(ctx, &er, fc, scope)
+	if errors.Is(err, errInvalidConfig) {
+		return ctrl.Result{}, r.fail(ctx, &er, "InvalidConfig", err, false)
+	}
 	if err != nil {
 		return ctrl.Result{}, r.fail(ctx, &er, "RegistrationFailed", err, true)
 	}
@@ -167,6 +172,13 @@ func (r *EphemeralRunnerReconciler) ensureRegistration(
 		return "", err
 	}
 
+	// Before registering: a config that can't be built must not leave a
+	// registration behind.
+	config, cacheSecret, err := r.runnerFiles(ctx, er)
+	if err != nil {
+		return "", err
+	}
+
 	description := ManagedByPrefix + er.Namespace + "/" + er.Spec.ScaleSetName
 	reg, err := fc.RegisterRunner(ctx, scope, er.Name, description, true)
 	if err != nil {
@@ -186,8 +198,11 @@ func (r *EphemeralRunnerReconciler) ensureRegistration(
 			SecretKeyToken:    []byte(reg.Token),
 			SecretKeyUUID:     []byte(reg.UUID),
 			SecretKeyRunnerID: []byte(strconv.FormatInt(reg.ID, 10)),
-			SecretKeyConfig:   []byte(runnerConfig(er)),
+			SecretKeyConfig:   []byte(config),
 		},
+	}
+	if cacheSecret != nil {
+		secret.Data[SecretKeyCacheSecret] = cacheSecret
 	}
 	if err := controllerutil.SetControllerReference(er, &secret, r.Scheme); err != nil {
 		return "", err
@@ -201,6 +216,30 @@ func (r *EphemeralRunnerReconciler) ensureRegistration(
 	}
 	r.event(er, corev1.EventTypeNormal, "Registered", "Registered runner %d in Forgejo", reg.ID)
 	return reg.UUID, r.recordRegistration(ctx, er, reg.ID, reg.UUID)
+}
+
+// runnerFiles returns the runner's config file and, when it uses a shared
+// cache, the secret it signs cache requests with.
+func (r *EphemeralRunnerReconciler) runnerFiles(
+	ctx context.Context, er *actionsv1alpha1.EphemeralRunner,
+) (string, []byte, error) {
+	if er.Spec.Cache == nil {
+		return runnerConfig(er), nil, nil
+	}
+	ref := er.Spec.Cache.SecretRef
+	var s corev1.Secret
+	if err := r.Get(ctx, types.NamespacedName{Namespace: er.Namespace, Name: ref.Name}, &s); err != nil {
+		return "", nil, fmt.Errorf("reading cache Secret %q: %w", ref.Name, err)
+	}
+	cacheSecret := s.Data[ref.Key]
+	if len(cacheSecret) == 0 {
+		return "", nil, fmt.Errorf("cache Secret %q has no key %q", ref.Name, ref.Key)
+	}
+	config, err := runnerConfigWithCache(er.Spec.Config, er.Spec.Cache)
+	if err != nil {
+		return "", nil, err
+	}
+	return config, cacheSecret, nil
 }
 
 func (r *EphemeralRunnerReconciler) recordRegistration(

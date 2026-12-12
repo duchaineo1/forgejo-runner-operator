@@ -14,7 +14,7 @@ It is inspired by GitHub's [actions-runner-controller](https://github.com/action
 
 ## Why ephemeral runners
 
-- **A clean environment per job.** Nothing leaks from one job to the next: no Docker cache, no stray files, no leftover processes.
+- **A clean environment per job.** Nothing leaks from one job to the next: no Docker cache, no stray files, no leftover processes. What should carry over goes through `actions/cache`, which a scale set can back with a [shared cache server](runnerscaleset.md#cache).
 - **Short-lived credentials.** Each runner gets its own token, which Forgejo revokes after the job. A leaked token can at most fetch the job it was made for.
 - **No idle capacity.** Runners exist while there is work (or as many as you keep warm with `minRunners`).
 

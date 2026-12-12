@@ -18,6 +18,7 @@ package v1alpha1
 
 import (
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -182,6 +183,39 @@ type RunnerScaleSetSpec struct {
 	// +kubebuilder:default="10s"
 	// +optional
 	PollInterval metav1.Duration `json:"pollInterval,omitempty"`
+
+	// Cache runs a cache server for actions/cache, shared by the set's
+	// runners and kept across jobs. Set it (even to {}) to turn it on.
+	// +optional
+	Cache *CacheConfig `json:"cache,omitempty"`
+}
+
+// CacheConfig is the shared actions/cache server of a RunnerScaleSet. It is
+// forgejo-runner's own cache server: entries are scoped per repository, and
+// runs from pull requests cannot overwrite their base branch's entries.
+type CacheConfig struct {
+	// Size of the cache volume. The server removes entries by age only
+	// (unused for 7 days, or created 30 days ago): when the volume is full,
+	// saving to the cache fails (a warning in the job) until entries expire.
+	// +kubebuilder:default="10Gi"
+	// +optional
+	Size resource.Quantity `json:"size,omitempty"`
+
+	// StorageClassName of the cache volume. Empty uses the cluster default.
+	// +optional
+	StorageClassName *string `json:"storageClassName,omitempty"`
+
+	// Resources of the cache server container.
+	// +optional
+	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+
+	// NodeSelector of the cache server pod.
+	// +optional
+	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
+
+	// Tolerations of the cache server pod.
+	// +optional
+	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
 }
 
 // RunnerScaleSetStatus defines the observed state of RunnerScaleSet.

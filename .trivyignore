@@ -11,6 +11,12 @@ KSV-0041
 # is what the operator does.
 KSV-0048
 
+# KSV-0056 "Manage Kubernetes networking": a RunnerScaleSet with a cache gets
+# a Service in front of its cache server (runner pods need a stable address)
+# and a NetworkPolicy that limits the server to the set's runner pods. Scale
+# sets live in any namespace, so this can't be a namespaced Role.
+KSV-0056
+
 # KSV-0125 "Restrict container images to trusted registries": which
 # registries are trusted is the installing cluster's policy, not the chart's.
 KSV-0125

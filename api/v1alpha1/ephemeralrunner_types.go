@@ -58,6 +58,23 @@ type EphemeralRunnerSpec struct {
 	// TemplateHash is the hash of the scale set's runner settings this
 	// runner was built from. Idle runners with a stale hash get replaced.
 	TemplateHash string `json:"templateHash"`
+
+	// Cache points the runner at a shared actions/cache server. The scale
+	// set fills it in when its cache is on. Without it, each runner has its
+	// own cache, which goes away with the pod.
+	// +optional
+	Cache *RunnerCacheRef `json:"cache,omitempty"`
+}
+
+// RunnerCacheRef is a cache server a runner uses.
+type RunnerCacheRef struct {
+	// URL of the cache server, such as http://ci-cache.ci.svc:4000.
+	// +kubebuilder:validation:Pattern=`^https?://`
+	URL string `json:"url"`
+
+	// SecretRef is the Secret key holding the secret shared with the
+	// cache server, which the runner signs its requests with.
+	SecretRef SecretKeyRef `json:"secretRef"`
 }
 
 // EphemeralRunnerStatus defines the observed state of EphemeralRunner.
