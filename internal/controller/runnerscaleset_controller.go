@@ -292,7 +292,10 @@ func (r *RunnerScaleSetReconciler) sweepDue(uid types.UID, now time.Time) bool {
 func (r *RunnerScaleSetReconciler) setNotReady(
 	ctx context.Context, rss *actionsv1alpha1.RunnerScaleSet, base client.Patch, reason string, cause error,
 ) error {
-	logf.FromContext(ctx).Error(cause, "polling Forgejo", "reason", reason)
+	// Not an error log: this is an expected state (Forgejo down, a token
+	// Secret not synced yet), retried every poll and reported in the Ready
+	// condition. Error logs come with a stack trace, which buried the cause.
+	logf.FromContext(ctx).Info("Forgejo unavailable, will retry", "reason", reason, "cause", cause.Error())
 	meta.SetStatusCondition(&rss.Status.Conditions, metav1.Condition{
 		Type: ConditionReady, Status: metav1.ConditionFalse, Reason: reason,
 		Message: cause.Error(), ObservedGeneration: rss.Generation,
