@@ -9,7 +9,8 @@ controllerManager:
   container:
     image:
       repository: ghcr.io/duchaineo1/forgejo-runner-operator
-      tag: latest
+      # Defaults to the chart's appVersion.
+      tag: ""
     imagePullPolicy: IfNotPresent
     args:
       - "--leader-elect"
@@ -35,12 +36,16 @@ controllerManager:
         path: /readyz
         port: 8081
     securityContext:
+      readOnlyRootFilesystem: true
       allowPrivilegeEscalation: false
       capabilities:
         drop:
           - "ALL"
   securityContext:
     runAsNonRoot: true
+    # distroless "nonroot"
+    runAsUser: 65532
+    runAsGroup: 65532
     seccompProfile:
       type: RuntimeDefault
   terminationGracePeriodSeconds: 10
