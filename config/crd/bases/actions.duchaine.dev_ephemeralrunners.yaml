@@ -59,6 +59,181 @@ spec:
           spec:
             description: spec defines the desired state of EphemeralRunner
             properties:
+              config:
+                description: |-
+                  Config is a forgejo-runner config file (the runner, container and
+                  cache sections; see `forgejo-runner generate-config`). The connection
+                  to Forgejo is set by the operator and must not be in it.
+                type: string
+              containerMode:
+                default: DinD
+                description: ContainerMode picks how job steps execute.
+                enum:
+                - DinD
+                - Host
+                type: string
+              dind:
+                description: DinD tunes the dind sidecar (DinD mode only).
+                properties:
+                  image:
+                    default: docker:29-dind
+                    description: Image of the dind sidecar.
+                    type: string
+                  mtu:
+                    description: |-
+                      MTU for dockerd's bridges. Set it to the pod network's MTU when that is
+                      lower than 1500 (VXLAN overlays usually are), or large downloads in job
+                      containers stall.
+                    format: int32
+                    minimum: 576
+                    type: integer
+                  resources:
+                    description: Resources of the dind sidecar.
+                    properties:
+                      claims:
+                        description: |-
+                          Claims lists the names of resources, defined in spec.resourceClaims,
+                          that are used by this container.
+
+                          This field depends on the
+                          DynamicResourceAllocation feature gate.
+
+                          This field is immutable. It can only be set for containers.
+                        items:
+                          description: ResourceClaim references one entry in PodSpec.ResourceClaims.
+                          properties:
+                            name:
+                              description: |-
+                                Name must match the name of one entry in pod.spec.resourceClaims of
+                                the Pod where this field is used. It makes that resource available
+                                inside a container.
+                              type: string
+                            request:
+                              description: |-
+                                Request is the name chosen for a request in the referenced claim.
+                                If empty, everything from the claim is made available, otherwise
+                                only the result of this request.
+                              type: string
+                          required:
+                          - name
+                          type: object
+                        type: array
+                        x-kubernetes-list-map-keys:
+                        - name
+                        x-kubernetes-list-type: map
+                      limits:
+                        additionalProperties:
+                          anyOf:
+                          - type: integer
+                          - type: string
+                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                          x-kubernetes-int-or-string: true
+                        description: |-
+                          Limits describes the maximum amount of compute resources allowed.
+                          More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                        type: object
+                      requests:
+                        additionalProperties:
+                          anyOf:
+                          - type: integer
+                          - type: string
+                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                          x-kubernetes-int-or-string: true
+                        description: |-
+                          Requests describes the minimum amount of compute resources required.
+                          If Requests is omitted for a container, it defaults to Limits if that is explicitly specified,
+                          otherwise to an implementation-defined value. Requests cannot exceed Limits.
+                          More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+                        type: object
+                    type: object
+                type: object
+              forgejo:
+                description: Forgejo connection and registration scope.
+                properties:
+                  caBundleRef:
+                    description: |-
+                      CABundleRef optionally names a ConfigMap key with a PEM CA bundle, for
+                      instances behind a private CA. It is used by the operator and mounted
+                      into runner pods.
+                    properties:
+                      key:
+                        description: |-
+                          The key to select from the ConfigMap's Data field.
+                          Keys in the BinaryData field are not currently propagated to container env vars.
+                        type: string
+                      name:
+                        default: ""
+                        description: |-
+                          Name of the referent.
+                          This field is effectively required, but due to backwards compatibility is
+                          allowed to be empty. Instances of this type with an empty value here are
+                          almost certainly wrong.
+                          More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                        type: string
+                      optional:
+                        description: Specify whether the ConfigMap or its key must
+                          be defined
+                        type: boolean
+                    required:
+                    - key
+                    type: object
+                    x-kubernetes-map-type: atomic
+                  scope:
+                    description: Scope the runners are registered at.
+                    properties:
+                      kind:
+                        default: Instance
+                        description: Kind of scope.
+                        enum:
+                        - Instance
+                        - Organization
+                        - User
+                        - Repository
+                        type: string
+                      owner:
+                        description: |-
+                          Owner is the organization (Organization scope) or the repository owner
+                          (Repository scope).
+                        type: string
+                      repository:
+                        description: Repository name, for Repository scope.
+                        type: string
+                    required:
+                    - kind
+                    type: object
+                    x-kubernetes-validations:
+                    - message: Organization scope needs owner and no repository
+                      rule: self.kind != 'Organization' || (has(self.owner) && !has(self.repository))
+                    - message: Repository scope needs owner and repository
+                      rule: self.kind != 'Repository' || (has(self.owner) && has(self.repository))
+                    - message: Instance and User scopes take no owner or repository
+                      rule: '!(self.kind == ''Instance'' || self.kind == ''User'')
+                        || (!has(self.owner) && !has(self.repository))'
+                  tokenSecretRef:
+                    description: |-
+                      TokenSecretRef names a Secret in the same namespace holding a Forgejo
+                      access token, under the key "token" unless Key says otherwise. The token
+                      must be allowed to manage runners at Scope.
+                    properties:
+                      key:
+                        default: token
+                        description: Key in the Secret.
+                        type: string
+                      name:
+                        description: Name of the Secret.
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  url:
+                    description: URL of the Forgejo instance, e.g. https://code.example.com.
+                    pattern: ^https?://
+                    type: string
+                required:
+                - scope
+                - tokenSecretRef
+                - url
+                type: object
               jobHandle:
                 description: |-
                   JobHandle pins the runner to one attempt of one job (one-job --handle):
@@ -69,15 +244,37 @@ spec:
                 description: JobID is the Forgejo job the handle belongs to, for display.
                 format: int64
                 type: integer
+              labels:
+                description: |-
+                  Labels the runners advertise, in forgejo-runner form
+                  ("name:docker://image" or "name:host"). A waiting job is served by this
+                  set only if every label in its runs-on is one of these names.
+                items:
+                  type: string
+                minItems: 1
+                type: array
+              runnerImage:
+                default: code.forgejo.org/forgejo/runner:13.3.0
+                description: RunnerImage is the forgejo-runner image (>= 12.8, for
+                  one-job).
+                type: string
               scaleSetName:
                 description: ScaleSetName is the RunnerScaleSet that owns this runner.
                 type: string
+              template:
+                description: |-
+                  Template is merged into every runner pod. A container named "runner"
+                  in it is merged with the one the operator builds, so its resources,
+                  env and volume mounts apply to the runner itself.
+                x-kubernetes-preserve-unknown-fields: true
               templateHash:
                 description: |-
                   TemplateHash is the hash of the scale set's runner settings this
                   runner was built from. Idle runners with a stale hash get replaced.
                 type: string
             required:
+            - forgejo
+            - labels
             - scaleSetName
             - templateHash
             type: object

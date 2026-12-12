@@ -40,6 +40,8 @@ const (
 // EphemeralRunnerSpec defines the desired state of EphemeralRunner. It is
 // written by the RunnerScaleSet controller and not meant to be edited.
 type EphemeralRunnerSpec struct {
+	RunnerTemplate `json:",inline"`
+
 	// ScaleSetName is the RunnerScaleSet that owns this runner.
 	ScaleSetName string `json:"scaleSetName"`
 
@@ -133,8 +135,4 @@ type EphemeralRunnerList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitzero"`
 	Items           []EphemeralRunner `json:"items"`
-}
-
-func init() {
-	SchemeBuilder.Register(&EphemeralRunner{}, &EphemeralRunnerList{})
 }
