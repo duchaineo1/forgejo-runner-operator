@@ -1,19 +1,28 @@
 # Getting started
 
+## Install the operator
+
+```bash
+helm install forgejo-runner-operator oci://ghcr.io/duchaineo1/forgejo-runner-operator \
+  --namespace forgejo-runner-operator --create-namespace
+```
+
+This installs the CRDs and the controller. Chart values are documented in [`dist/chart/values.yaml`](https://github.com/duchaineo1/forgejo-runner-operator/blob/main/dist/chart/values.yaml).
+
 ## Create a Forgejo token
 
-The operator registers and deletes runners through the Forgejo API. Create an access token (**Settings → Applications → Access tokens**) with the permission that matches the scope you register runners at:
+The operator registers and deletes runners through the Forgejo API. Forgejo only lets the **owner** of a scope manage its runners: collaborators get `403 user should be the owner of the repo`, even with admin rights. Create the access token (**Settings → Applications → Access tokens**) as that owner:
 
-| Scope | Runners serve | Token permission |
-|---|---|---|
-| `Repository` | one repository | `write:repository`, by a user with admin rights on the repository |
-| `Organization` | every repository of an organization | `write:organization`, by an organization owner |
-| `User` | every repository of the token's user | `write:user` |
-| `Instance` | the whole instance | `write:admin`, by a site administrator |
+| Scope | Runners serve | Token owner | Token permission |
+|---|---|---|---|
+| `Repository` | one repository | the repository's owner (for an organization's repository, an owner of the organization) | `write:repository` |
+| `Organization` | every repository of an organization | an owner of the organization | `write:organization` |
+| `User` | every repository of the token's user | that user | `write:user` |
+| `Instance` | the whole instance | a site administrator | `write:admin` |
 
-So far only the `Repository` scope has been tested end to end. The other rows follow Forgejo's token permission model.
+So far only the `Repository` scope has been tested end to end. The permissions in the other rows follow Forgejo's token permission model.
 
-Store it in a Secret in the namespace the runners will run in:
+Store the token in a Secret in the namespace the runners will run in:
 
 ```bash
 kubectl create namespace ci
@@ -21,19 +30,6 @@ kubectl -n ci create secret generic forgejo-token --from-literal=token=<token>
 ```
 
 The token is read only by the operator. It never goes into runner pods.
-
-## Install the operator
-
-There is no release yet, so run it from a clone of the repository. This installs the CRDs and runs the controller locally against your current kubeconfig:
-
-```bash
-git clone https://github.com/duchaineo1/forgejo-runner-operator
-cd forgejo-runner-operator
-make install   # CRDs
-make run       # controller, in the foreground
-```
-
-A Helm chart will come with the first release.
 
 ## Create a runner scale set
 

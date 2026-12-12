@@ -1,6 +1,6 @@
 # EphemeralRunner
 
-An `EphemeralRunner` is one runner registered in Forgejo and the pod that runs **at most one job** with it. [`RunnerScaleSet`](runnerscaleset.md)s create them; you normally only read them.
+An `EphemeralRunner` is one runner registered in Forgejo and the pod that runs **at most one job** with it. [`RunnerScaleSet`](runnerscaleset.md)s create them, and you normally only read them. Until the RunnerScaleSet controller lands, you can [create one by hand](#creating-one-by-hand).
 
 ```console
 $ kubectl get ephemeralrunners

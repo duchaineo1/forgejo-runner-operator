@@ -122,7 +122,7 @@ write.
 - The Forgejo token (PAT) is read by the controller only. It never goes into
   runner pods.
 - Runner pods get `automountServiceAccountToken: false`.
-- Default-deny ingress NetworkPolicy for runner pods in the chart.
+- Planned: a default-deny ingress NetworkPolicy for runner pods. Nothing needs to reach into them.
 
 ## Open questions
 
@@ -132,9 +132,12 @@ write.
   it, so it self-heals at the cost of a wasted pod. An alternative: warm pods
   that start dind and wait for the operator to hand them a handle (through a
   file or annotation), then exec one-job.
-- **Token scope.** Forgejo PATs have coarse scopes. Confirm the minimal scope
-  per runner scope (`write:admin`, `write:organization`, `write:repository`,
-  `write:user`).
+- **Token scope.** Forgejo checks ownership, not collaborator rights: a
+  repository admin who doesn't own the repository gets `403 user should be
+  the owner of the repo`. Still to confirm: the minimal permission per scope
+  (`write:admin`, `write:organization`, `write:repository`, `write:user`),
+  and whether a site administrator's token works at every scope. The
+  controller should turn that 403 into a clear condition message.
 - **Many scale sets on one instance.** Each set polls separately. If that
   gets chatty, share one poll per (url, scope, token) and fan out.
 - **Caches.** Per-pod DinD means a cold image cache every job. Options:
