@@ -1,0 +1,9 @@
+apiVersion: actions.duchaine.dev/v1alpha1
+kind: RunnerScaleSet
+metadata:
+  labels:
+    app.kubernetes.io/name: forgejo-runner-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: runnerscaleset-sample
+spec:
+  # TODO(user): Add fields here

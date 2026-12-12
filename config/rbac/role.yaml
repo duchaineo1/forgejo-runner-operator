@@ -1,0 +1,35 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: manager-role
+rules:
+- apiGroups:
+  - actions.duchaine.dev
+  resources:
+  - ephemeralrunners
+  - runnerscalesets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - actions.duchaine.dev
+  resources:
+  - ephemeralrunners/finalizers
+  - runnerscalesets/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - actions.duchaine.dev
+  resources:
+  - ephemeralrunners/status
+  - runnerscalesets/status
+  verbs:
+  - get
+  - patch
+  - update

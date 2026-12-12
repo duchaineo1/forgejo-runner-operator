@@ -1,0 +1,5 @@
+## Append samples of your project ##
+resources:
+- actions_v1alpha1_runnerscaleset.yaml
+- actions_v1alpha1_ephemeralrunner.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples

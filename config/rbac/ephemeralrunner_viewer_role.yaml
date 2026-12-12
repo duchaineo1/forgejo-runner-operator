@@ -1,0 +1,29 @@
+# This rule is not used by the project forgejo-runner-operator itself.
+# It is provided to allow the cluster admin to help manage permissions for users.
+#
+# Grants read-only access to actions.duchaine.dev resources.
+# This role is intended for users who need visibility into these resources
+# without permissions to modify them. It is ideal for monitoring purposes and limited-access viewing.
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/name: forgejo-runner-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: ephemeralrunner-viewer-role
+rules:
+- apiGroups:
+  - actions.duchaine.dev
+  resources:
+  - ephemeralrunners
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - actions.duchaine.dev
+  resources:
+  - ephemeralrunners/status
+  verbs:
+  - get

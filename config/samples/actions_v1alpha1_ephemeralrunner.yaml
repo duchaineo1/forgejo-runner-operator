@@ -1,0 +1,9 @@
+apiVersion: actions.duchaine.dev/v1alpha1
+kind: EphemeralRunner
+metadata:
+  labels:
+    app.kubernetes.io/name: forgejo-runner-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: ephemeralrunner-sample
+spec:
+  # TODO(user): Add fields here
