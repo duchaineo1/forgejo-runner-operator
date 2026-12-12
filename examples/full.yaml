@@ -1,0 +1,50 @@
+# Every option, with a private CA, an overlay network MTU, a runner config
+# and scheduling constraints.
+apiVersion: actions.duchaine.dev/v1alpha1
+kind: RunnerScaleSet
+metadata:
+  name: linux-full
+spec:
+  forgejo:
+    url: https://code.internal.example.com
+    scope:
+      kind: Instance                # needs a site administrator's write:admin token
+    tokenSecretRef:
+      name: forgejo-admin-token
+      key: token
+    caBundleRef:                    # ConfigMap with the internal CA, PEM
+      name: internal-ca
+      key: ca.crt
+  labels:
+    - "docker:docker://node:24-bookworm"
+    - "ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-latest"
+  minRunners: 0
+  maxRunners: 10
+  pollInterval: 10s
+  runnerImage: code.forgejo.org/forgejo/runner:13.3.0
+  containerMode: DinD
+  dind:
+    image: docker:29-dind
+    mtu: 1450                       # flannel VXLAN
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits: { cpu: "2", memory: 4Gi }
+  config: |
+    runner:
+      timeout: 1h
+    container:
+      privileged: true              # jobs that run docker themselves
+      valid_volumes:
+        - "**"
+  template:
+    metadata:
+      labels:
+        team: platform
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      containers:
+        - name: runner
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }

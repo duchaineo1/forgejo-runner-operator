@@ -1,0 +1,18 @@
+# Minimal scale set: runners for one repository, jobs in Docker containers.
+# Create the token Secret first:
+#   kubectl create secret generic forgejo-token --from-literal=token=<token>
+apiVersion: actions.duchaine.dev/v1alpha1
+kind: RunnerScaleSet
+metadata:
+  name: linux
+spec:
+  forgejo:
+    url: https://code.example.com
+    scope:
+      kind: Repository
+      owner: my-org
+      repository: my-repo
+    tokenSecretRef:
+      name: forgejo-token
+  labels:
+    - "k8s:docker://node:24-bookworm"

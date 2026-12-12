@@ -1,6 +1,6 @@
 # Design
 
-Status: draft, written at kickoff. Open questions are at the end.
+Status: the EphemeralRunner part is implemented and was tested against Forgejo 15.0.12 with runner 13.3.0. The RunnerScaleSet part is still being built. Open questions are at the end.
 
 ## Goal
 
@@ -80,7 +80,7 @@ Each `pollInterval`:
 
 ### EphemeralRunner controller
 
-1. Register an ephemeral runner (name `{prefix}-{random}`), store `uuid` and
+1. Register an ephemeral runner (named after the EphemeralRunner), store `uuid` and
    `token` in a Secret owned by the EphemeralRunner, and record `runnerId`.
 2. Create the pod: the user's template merged with the operator's `runner`
    container (`one-job --handle --wait`, labels, token from the Secret) and,
@@ -106,6 +106,7 @@ write.
 
 - **DinD** (default): privileged `docker:dind` native sidecar. The runner
   talks to it over a shared unix socket, and the TCP listener is disabled.
+  The socket is group-owned by uid 1000, so the runner itself is non-root.
   `dind.mtu` sets the bridge MTU, which overlay networks (VXLAN, MTU 1450)
   need, or large downloads stall.
 - **Host**: labels use the `host` scheme and steps run in the runner
@@ -131,9 +132,6 @@ write.
   it, so it self-heals at the cost of a wasted pod. An alternative: warm pods
   that start dind and wait for the operator to hand them a handle (through a
   file or annotation), then exec one-job.
-- **Labels query encoding.** `labels` is a single string parameter in the
-  swagger. Comma-separated is assumed and must be checked against a live
-  instance.
 - **Token scope.** Forgejo PATs have coarse scopes. Confirm the minimal scope
   per runner scope (`write:admin`, `write:organization`, `write:repository`,
   `write:user`).

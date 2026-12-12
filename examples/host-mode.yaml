@@ -1,0 +1,19 @@
+# Host mode: steps run in the runner container, with no Docker and no
+# privileged containers. The runner image must carry the tools jobs use.
+apiVersion: actions.duchaine.dev/v1alpha1
+kind: RunnerScaleSet
+metadata:
+  name: native
+spec:
+  forgejo:
+    url: https://code.example.com
+    scope:
+      kind: Repository
+      owner: my-org
+      repository: my-repo
+    tokenSecretRef:
+      name: forgejo-token
+  containerMode: Host
+  runnerImage: registry.example.com/ci/runner-with-tools:1.0
+  labels:
+    - "native:host"
