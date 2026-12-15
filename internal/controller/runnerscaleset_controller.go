@@ -67,6 +67,8 @@ type RunnerScaleSetReconciler struct {
 
 	sweepMu   sync.Mutex
 	lastSweep map[types.UID]time.Time
+
+	jobs jobTracker
 }
 
 // +kubebuilder:rbac:groups=actions.duchaine.dev,resources=runnerscalesets,verbs=get;list;watch;create;update;patch;delete
@@ -85,6 +87,9 @@ func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 
 	var rss actionsv1alpha1.RunnerScaleSet
 	if err := r.Get(ctx, req.NamespacedName, &rss); err != nil {
+		if apierrors.IsNotFound(err) {
+			r.forget(req.NamespacedName)
+		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	// Status is written with a merge patch: this controller is its only
@@ -94,6 +99,7 @@ func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	if !rss.DeletionTimestamp.IsZero() {
 		// EphemeralRunners are owned by the scale set: garbage collection
 		// deletes them, and their finalizers deregister the runners.
+		r.forget(req.NamespacedName)
 		return ctrl.Result{}, nil
 	}
 	poll := rss.Spec.PollInterval.Duration
@@ -130,12 +136,13 @@ func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 			servableJobs = append(servableJobs, j)
 		}
 	}
+	now := r.now()
+	firstSeen := r.jobs.update(req.NamespacedName, servableJobs, now)
 
 	runners, err := r.listRunners(ctx, &rss)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	now := r.now()
 	hash := templateHash(&rss.Spec.RunnerTemplate, runnerCacheRef(&rss))
 	plan := planScale(servableJobs, runners, int(rss.Spec.MinRunners), int(rss.Spec.MaxRunners), hash, now)
 
@@ -159,12 +166,13 @@ func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		}
 	}
 	for _, j := range plan.BindJobs {
-		if err := r.createRunner(ctx, &rss, boundRunnerName(rss.Name, j.Handle), hash, j.Handle, j.ID); err != nil {
+		if err := r.createRunner(ctx, &rss, boundRunnerName(rss.Name, j.Handle), hash, j.Handle, j.ID,
+			firstSeen[j.Handle]); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
 	for _, name := range idleRunnerNames(rss.Name, runners, plan.NewIdle) {
-		if err := r.createRunner(ctx, &rss, name, hash, "", 0); err != nil {
+		if err := r.createRunner(ctx, &rss, name, hash, "", 0, time.Time{}); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
@@ -189,6 +197,8 @@ func (r *RunnerScaleSetReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	if err := r.Status().Patch(ctx, &rss, statusBase); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
+	recordScaleSetStatus(&rss)
+	setScaleSetReady(&rss, true)
 	return ctrl.Result{RequeueAfter: poll}, nil
 }
 
@@ -215,8 +225,10 @@ func (r *RunnerScaleSetReconciler) lostItsJob(
 // createRunner creates an EphemeralRunner with a deterministic name, so a
 // reconcile working from a stale cache can't create a second runner for the
 // same job or idle slot: the second create fails with AlreadyExists.
+// firstSeen, when set, is when the job was first seen waiting.
 func (r *RunnerScaleSetReconciler) createRunner(
 	ctx context.Context, rss *actionsv1alpha1.RunnerScaleSet, name, hash, handle string, jobID int64,
+	firstSeen time.Time,
 ) error {
 	er := &actionsv1alpha1.EphemeralRunner{
 		ObjectMeta: metav1.ObjectMeta{
@@ -235,6 +247,9 @@ func (r *RunnerScaleSetReconciler) createRunner(
 			TemplateHash:   hash,
 			Cache:          runnerCacheRef(rss),
 		},
+	}
+	if !firstSeen.IsZero() {
+		er.Annotations = map[string]string{AnnotationJobFirstSeen: firstSeen.UTC().Format(time.RFC3339)}
 	}
 	if err := controllerutil.SetControllerReference(rss, er, r.Scheme); err != nil {
 		return err
@@ -317,6 +332,7 @@ func (r *RunnerScaleSetReconciler) setNotReady(
 		Message: cause.Error(), ObservedGeneration: rss.Generation,
 	})
 	rss.Status.ObservedGeneration = rss.Generation
+	setScaleSetReady(rss, false)
 	if err := r.Status().Patch(ctx, rss, base); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
@@ -348,6 +364,12 @@ func (r *RunnerScaleSetReconciler) forgejoClient(
 		factory = NewForgejoClient
 	}
 	return factory(ctx, r.Client, rss.Namespace, rss.Spec.Forgejo)
+}
+
+// forget drops what is kept in memory about a deleted scale set.
+func (r *RunnerScaleSetReconciler) forget(key types.NamespacedName) {
+	r.jobs.forget(key)
+	forgetScaleSetMetrics(key)
 }
 
 func (r *RunnerScaleSetReconciler) now() time.Time {

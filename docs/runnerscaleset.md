@@ -165,6 +165,8 @@ linux   0     10    2         3         1         True    5m
 | `lastPollTime` | When Forgejo was last polled |
 | `conditions` | `Ready`: Forgejo is reachable and the token works. `CacheReady` (with a [cache](#cache) only): the cache server is available. |
 
+The same counts are exported as Prometheus [metrics](metrics.md), along with runner startup and job queue times.
+
 ## Labels on created objects
 
 | Label | Value |
@@ -173,3 +175,5 @@ linux   0     10    2         3         1         True    5m
 | `actions.duchaine.dev/ephemeral-runner` | name of the EphemeralRunner |
 | `actions.duchaine.dev/template-hash` | hash of the settings the runner was built from |
 | `actions.duchaine.dev/cache-server` | name of the RunnerScaleSet, on its cache server pod |
+
+EphemeralRunners created for a job also carry the annotation `actions.duchaine.dev/job-first-seen`: when the scale set first saw the job waiting, used for the `job_queue_seconds` [metric](metrics.md).

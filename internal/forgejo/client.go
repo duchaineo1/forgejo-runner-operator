@@ -112,11 +112,22 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }
 
+// Observer is told about every API call: its operation (list_jobs,
+// register_runner, …), the HTTP status code (0 when no answer came), and how
+// long it took.
+type Observer func(operation string, code int, d time.Duration)
+
 // Client talks to one Forgejo instance with one token.
 type Client struct {
-	baseURL string // instance URL + /api/v1, no trailing slash
-	token   string
-	http    *http.Client
+	baseURL  string // instance URL + /api/v1, no trailing slash
+	token    string
+	http     *http.Client
+	observer Observer
+}
+
+// SetObserver makes the client report every API call to o.
+func (c *Client) SetObserver(o Observer) {
+	c.observer = o
 }
 
 // NewClient returns a client for the instance at instanceURL. httpClient may
@@ -148,7 +159,7 @@ func (c *Client) ListJobs(ctx context.Context, scope Scope, labels []string) ([]
 		q.Set("labels", strings.Join(labels, ","))
 	}
 	var jobs []Job
-	err = c.do(ctx, http.MethodGet, p+"/jobs", q, nil, &jobs)
+	err = c.do(ctx, "list_jobs", http.MethodGet, p+"/jobs", q, nil, &jobs)
 	return jobs, err
 }
 
@@ -163,7 +174,7 @@ func (c *Client) RegisterRunner(
 	}
 	body := map[string]any{"name": name, "description": description, "ephemeral": ephemeral}
 	var reg Registration
-	if err := c.do(ctx, http.MethodPost, p, nil, body, &reg); err != nil {
+	if err := c.do(ctx, "register_runner", http.MethodPost, p, nil, body, &reg); err != nil {
 		return nil, err
 	}
 	return &reg, nil
@@ -185,7 +196,7 @@ func (c *Client) ListRunners(ctx context.Context, scope Scope) ([]Runner, error)
 			"limit":   {strconv.Itoa(limit)},
 		}
 		var batch []Runner
-		if err := c.do(ctx, http.MethodGet, p, q, nil, &batch); err != nil {
+		if err := c.do(ctx, "list_runners", http.MethodGet, p, q, nil, &batch); err != nil {
 			return nil, err
 		}
 		all = append(all, batch...)
@@ -202,7 +213,7 @@ func (c *Client) GetRunner(ctx context.Context, scope Scope, id int64) (*Runner,
 		return nil, err
 	}
 	var r Runner
-	if err := c.do(ctx, http.MethodGet, p+"/"+strconv.FormatInt(id, 10), nil, nil, &r); err != nil {
+	if err := c.do(ctx, "get_runner", http.MethodGet, p+"/"+strconv.FormatInt(id, 10), nil, nil, &r); err != nil {
 		return nil, err
 	}
 	return &r, nil
@@ -215,14 +226,14 @@ func (c *Client) DeleteRunner(ctx context.Context, scope Scope, id int64) error 
 	if err != nil {
 		return err
 	}
-	err = c.do(ctx, http.MethodDelete, p+"/"+strconv.FormatInt(id, 10), nil, nil, nil)
+	err = c.do(ctx, "delete_runner", http.MethodDelete, p+"/"+strconv.FormatInt(id, 10), nil, nil, nil)
 	if IsNotFound(err) {
 		return nil
 	}
 	return err
 }
 
-func (c *Client) do(ctx context.Context, method, path string, query url.Values, in, out any) error {
+func (c *Client) do(ctx context.Context, op, method, path string, query url.Values, in, out any) error {
 	u := c.baseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -244,7 +255,15 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	start := time.Now()
 	resp, err := c.http.Do(req)
+	if c.observer != nil {
+		code := 0
+		if resp != nil {
+			code = resp.StatusCode
+		}
+		c.observer(op, code, time.Since(start))
+	}
 	if err != nil {
 		return fmt.Errorf("forgejo: %s %s: %w", method, path, err)
 	}
