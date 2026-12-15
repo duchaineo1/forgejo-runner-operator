@@ -30,6 +30,27 @@ subjects:
 
 Without cert-manager (`certmanager.enable: false`) the endpoint uses a self-signed certificate, and the ServiceMonitor skips verifying it. If you turn on `networkPolicy.enable`, only namespaces labelled `metrics: enabled` can reach the endpoint.
 
+## Grafana dashboard
+
+[`dashboards/forgejo-runner-operator.json`](https://github.com/duchaineo1/forgejo-runner-operator/blob/main/dashboards/forgejo-runner-operator.json) shows the metrics below: scale set sizes against `maxRunners`, job queue and runner startup times, runner outcomes, Forgejo API health, and the controllers' reconcile errors and work queues. Import it in Grafana (*Dashboards → New → Import*) and pick your Prometheus data source. With the Grafana Operator:
+
+```yaml
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: forgejo-runner-operator
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  url: https://raw.githubusercontent.com/duchaineo1/forgejo-runner-operator/main/dashboards/forgejo-runner-operator.json
+  datasources:
+    - inputName: DS_PROMETHEUS
+      datasourceName: Prometheus
+```
+
+CI jobs come in bursts, so latency quantiles are computed over a window you pick at the top (`1h` by default). A short window leaves gaps between jobs.
+
 ## Scale sets
 
 Labelled by `namespace` and `scaleset`. These series are removed when the scale set is deleted.
