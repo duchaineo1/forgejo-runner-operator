@@ -2,9 +2,6 @@ name: Unit Tests
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
   # release.yml runs this on the commit it is about to release
   workflow_call:
 
