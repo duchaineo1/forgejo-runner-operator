@@ -131,7 +131,7 @@ var _ = Describe("RunnerScaleSet controller", func() {
 		fake.setJobs(job(1, "h-1"), job(2, "h-2"), job(3, "h-gpu", "docker", "gpu"))
 
 		res := reconcileSet(rss)
-		Expect(res.RequeueAfter).To(Equal(10 * time.Second))
+		Expect(res.RequeueAfter).To(Equal(3 * time.Second))
 		Expect(runnerHandles()).To(ConsistOf("h-1", "h-2"))
 
 		er := runners()[0]
@@ -236,7 +236,7 @@ var _ = Describe("RunnerScaleSet controller", func() {
 		fake.setForbid(true)
 
 		res := reconcileSet(rss)
-		Expect(res.RequeueAfter).To(Equal(10 * time.Second))
+		Expect(res.RequeueAfter).To(Equal(3 * time.Second))
 		got := &actionsv1alpha1.RunnerScaleSet{}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(rss), got)).To(Succeed())
 		cond := meta.FindStatusCondition(got.Status.Conditions, ConditionReady)

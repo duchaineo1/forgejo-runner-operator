@@ -395,7 +395,7 @@ spec:
                 minimum: 0
                 type: integer
               pollInterval:
-                default: 10s
+                default: 3s
                 description: PollInterval is how often Forgejo is asked for waiting
                   jobs.
                 type: string

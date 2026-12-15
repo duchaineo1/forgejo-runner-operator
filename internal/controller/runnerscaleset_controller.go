@@ -31,9 +31,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	actionsv1alpha1 "github.com/duchaineo1/forgejo-runner-operator/api/v1alpha1"
 	"github.com/duchaineo1/forgejo-runner-operator/internal/forgejo"
@@ -52,7 +54,7 @@ const (
 	// but known to no EphemeralRunner are deleted from Forgejo.
 	orphanSweepInterval = 10 * time.Minute
 
-	defaultPollInterval = 10 * time.Second
+	defaultPollInterval = 3 * time.Second
 )
 
 // RunnerScaleSetReconciler keeps one EphemeralRunner per waiting job a
@@ -393,7 +395,10 @@ func clampInt32(n int) int32 {
 // SetupWithManager sets up the controller with the Manager.
 func (r *RunnerScaleSetReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&actionsv1alpha1.RunnerScaleSet{}).
+		// Only spec changes (and deletion, which bumps the generation): the
+		// status written after every poll must not trigger another poll.
+		For(&actionsv1alpha1.RunnerScaleSet{},
+			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Owns(&actionsv1alpha1.EphemeralRunner{}).
 		Named("runnerscaleset").
 		Complete(r)

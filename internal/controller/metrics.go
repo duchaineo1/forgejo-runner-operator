@@ -78,13 +78,13 @@ var (
 		Namespace: metricsNamespace, Name: "runner_startup_seconds",
 		Help: "For runners created for a job: time from the EphemeralRunner's " +
 			"creation until Forgejo reports the runner busy with the job.",
-		Buckets: []float64{5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600},
+		Buckets: []float64{1, 2, 3, 5, 7.5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600},
 	}, scaleSetLabels)
 	jobQueue = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: metricsNamespace, Name: "job_queue_seconds",
 		Help: "Time from the scale set first seeing a job waiting until a runner " +
 			"it created starts the job.",
-		Buckets: []float64{5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 1200, 1800, 3600},
+		Buckets: []float64{1, 2, 3, 5, 7.5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600, 1200, 1800, 3600},
 	}, scaleSetLabels)
 
 	forgejoRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
