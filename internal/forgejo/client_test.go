@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func newTestClient(t *testing.T, h http.HandlerFunc) *Client {
@@ -146,5 +147,36 @@ func TestNewClientRejectsBadURL(t *testing.T) {
 		if _, err := NewClient(u, "t", nil); err == nil {
 			t.Errorf("NewClient(%q) succeeded", u)
 		}
+	}
+}
+
+func TestObserver(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	})
+	type call struct {
+		op   string
+		code int
+	}
+	var calls []call
+	c.SetObserver(func(op string, code int, _ time.Duration) {
+		calls = append(calls, call{op, code})
+	})
+	_, _ = c.GetRunner(context.Background(), Scope{Kind: ScopeInstance}, 1)
+	_ = c.DeleteRunner(context.Background(), Scope{Kind: ScopeInstance}, 1)
+
+	// An unreachable server is reported with code 0.
+	down, err := NewClient("http://127.0.0.1:1", "t", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	down.SetObserver(func(op string, code int, _ time.Duration) {
+		calls = append(calls, call{op, code})
+	})
+	_, _ = down.ListJobs(context.Background(), Scope{Kind: ScopeInstance}, nil)
+
+	want := []call{{"get_runner", 404}, {"delete_runner", 404}, {"list_jobs", 0}}
+	if fmt.Sprint(calls) != fmt.Sprint(want) {
+		t.Fatalf("calls = %v, want %v", calls, want)
 	}
 }

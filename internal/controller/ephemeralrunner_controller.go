@@ -314,6 +314,9 @@ func (r *EphemeralRunnerReconciler) fail(
 	if uerr := r.Status().Update(ctx, er); uerr != nil {
 		return uerr
 	}
+	if !retry {
+		recordRunnerFinished(er)
+	}
 	r.event(er, corev1.EventTypeWarning, reason, "%s", err.Error())
 	if retry {
 		return err
@@ -330,6 +333,12 @@ func (r *EphemeralRunnerReconciler) setPhase(
 	er.Status.Message = message
 	if err := r.Status().Update(ctx, er); err != nil {
 		return err
+	}
+	switch phase {
+	case actionsv1alpha1.EphemeralRunnerRunning:
+		recordJobStarted(er, time.Now())
+	case actionsv1alpha1.EphemeralRunnerSucceeded, actionsv1alpha1.EphemeralRunnerFailed:
+		recordRunnerFinished(er)
 	}
 	eventType := corev1.EventTypeNormal
 	if phase == actionsv1alpha1.EphemeralRunnerFailed {

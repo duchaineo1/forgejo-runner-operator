@@ -56,7 +56,12 @@ func NewForgejoClient(ctx context.Context, c client.Client, namespace string,
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 		httpClient.Transport = transport
 	}
-	return forgejo.NewClient(cfg.URL, token, httpClient)
+	fc, err := forgejo.NewClient(cfg.URL, token, httpClient)
+	if err != nil {
+		return nil, err
+	}
+	fc.SetObserver(observeForgejoRequest)
+	return fc, nil
 }
 
 // forgejoScope converts the API scope to the client's.

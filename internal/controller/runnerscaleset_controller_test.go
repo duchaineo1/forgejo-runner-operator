@@ -22,6 +22,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -243,6 +244,53 @@ var _ = Describe("RunnerScaleSet controller", func() {
 		Expect(cond.Status).To(Equal(metav1.ConditionFalse))
 		Expect(cond.Message).To(ContainSubstring("owner of the scope"))
 		Expect(runners()).To(BeEmpty())
+	})
+
+	It("publishes its counts as metrics, and drops them when deleted", func() {
+		rss := newScaleSet(1, 3)
+		Expect(k8sClient.Create(ctx, rss)).To(Succeed())
+		fake.setJobs(job(1, "h-1"), job(2, "h-2"))
+		reconcileSet(rss)
+
+		Expect(testutil.ToFloat64(scaleSetWaitingJobs.WithLabelValues(namespace, "linux"))).To(Equal(2.0))
+		Expect(testutil.ToFloat64(scaleSetRunners.WithLabelValues(namespace, "linux", "idle"))).To(Equal(3.0))
+		Expect(testutil.ToFloat64(scaleSetRunners.WithLabelValues(namespace, "linux", "running"))).To(Equal(0.0))
+		Expect(testutil.ToFloat64(scaleSetMinRunners.WithLabelValues(namespace, "linux"))).To(Equal(1.0))
+		Expect(testutil.ToFloat64(scaleSetMaxRunners.WithLabelValues(namespace, "linux"))).To(Equal(3.0))
+		Expect(testutil.ToFloat64(scaleSetReady.WithLabelValues(namespace, "linux"))).To(Equal(1.0))
+		Expect(testutil.ToFloat64(forgejoRequests.WithLabelValues("list_jobs", "200"))).To(BeNumerically(">", 0))
+
+		By("reporting not ready when Forgejo refuses")
+		fake.setForbid(true)
+		reconcileSet(rss)
+		Expect(testutil.ToFloat64(scaleSetReady.WithLabelValues(namespace, "linux"))).To(Equal(0.0))
+
+		By("forgetting the set once it is gone")
+		Expect(k8sClient.Delete(ctx, rss)).To(Succeed())
+		reconcileSet(rss)
+		// DeleteLabelValues reports whether the series still existed.
+		Expect(scaleSetWaitingJobs.DeleteLabelValues(namespace, "linux")).To(BeFalse())
+		Expect(scaleSetRunners.DeleteLabelValues(namespace, "linux", "idle")).To(BeFalse())
+		Expect(scaleSetReady.DeleteLabelValues(namespace, "linux")).To(BeFalse())
+		Expect(reconciler.jobs.firstSeen).NotTo(HaveKey(client.ObjectKeyFromObject(rss)))
+	})
+
+	It("records when a job was first seen on the runner created for it", func() {
+		rss := newScaleSet(0, 1)
+		Expect(k8sClient.Create(ctx, rss)).To(Succeed())
+		firstSeen := now
+		fake.setJobs(job(1, "h-1"), job(2, "h-2"))
+		reconcileSet(rss)
+		Expect(runnerHandles()).To(ConsistOf("h-1"))
+
+		By("binding the queued job once a slot frees up")
+		setPhase(boundRunnerName("linux", "h-1"), actionsv1alpha1.EphemeralRunnerSucceeded, 0)
+		fake.setJobs(job(2, "h-2"))
+		now = now.Add(2 * time.Minute)
+		reconcileSet(rss)
+		Expect(runnerHandles()).To(ConsistOf("h-2"))
+		Expect(runners()[0].Annotations).To(HaveKeyWithValue(
+			AnnotationJobFirstSeen, firstSeen.UTC().Format(time.RFC3339)))
 	})
 
 	It("rejects names too long for runner names", func() {

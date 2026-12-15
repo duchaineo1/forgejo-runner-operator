@@ -37,6 +37,7 @@ nav:
       - RunnerScaleSet: runnerscaleset.md
       - EphemeralRunner: ephemeralrunner.md
   - Container modes: container-modes.md
+  - Metrics: metrics.md
   - Examples: examples.md
   - Design: design.md
   - Development: development.md
