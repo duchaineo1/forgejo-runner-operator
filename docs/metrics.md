@@ -75,7 +75,7 @@ Also labelled by `namespace` and `scaleset`.
 | `forgejo_runner_operator_runner_startup_seconds` | histogram | For runners created for a job: time from the EphemeralRunner's creation until Forgejo reports the runner busy. Covers registration, pod scheduling, image pulls and the runner fetching its job. |
 | `forgejo_runner_operator_job_queue_seconds` | histogram | Time from the scale set first seeing a job waiting until the runner created for it starts it. It is higher than startup time when `maxRunners` holds the job back. |
 
-Both histograms are only as fine as the polling: a runner is seen busy within 15 seconds, and a job is first seen within one `pollInterval`. Idle runners (from `minRunners`) are not observed, since how long they wait for a job says nothing about the operator. When the operator restarts, it forgets when it first saw the jobs that are still waiting, and their queue time counts from its first poll after the restart.
+Both histograms are only as fine as the polling: a runner created for a job is checked every 2 seconds until it is seen busy (for up to 2 minutes, then every 15 seconds), and a job is first seen within one `pollInterval`, which the queue time does not include. Idle runners (from `minRunners`) are not observed, since how long they wait for a job says nothing about the operator. When the operator restarts, it forgets when it first saw the jobs that are still waiting, and their queue time counts from its first poll after the restart.
 
 ## Forgejo API
 

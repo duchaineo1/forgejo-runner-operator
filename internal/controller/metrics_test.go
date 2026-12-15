@@ -126,3 +126,32 @@ func histogram(t *testing.T, o prometheus.Observer) histogramValue {
 	h := m.GetHistogram()
 	return histogramValue{count: h.GetSampleCount(), sum: h.GetSampleSum()}
 }
+
+func TestStatusInterval(t *testing.T) {
+	created := planNow
+	er := &actionsv1alpha1.EphemeralRunner{
+		ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.Time{Time: created}},
+		Spec:       actionsv1alpha1.EphemeralRunnerSpec{JobHandle: "h"},
+		Status:     actionsv1alpha1.EphemeralRunnerStatus{Phase: actionsv1alpha1.EphemeralRunnerRegistered},
+	}
+	idle := er.DeepCopy()
+	idle.Spec.JobHandle = ""
+	running := er.DeepCopy()
+	running.Status.Phase = actionsv1alpha1.EphemeralRunnerRunning
+
+	for _, tc := range []struct {
+		name string
+		er   *actionsv1alpha1.EphemeralRunner
+		age  time.Duration
+		want time.Duration
+	}{
+		{"bound, waiting for its job", er, 5 * time.Second, jobPickupInterval},
+		{"bound, past the pickup window", er, jobPickupWindow, runnerStatusInterval},
+		{"bound, already running", running, 5 * time.Second, runnerStatusInterval},
+		{"idle", idle, 5 * time.Second, runnerStatusInterval},
+	} {
+		if got := statusInterval(tc.er, created.Add(tc.age)); got != tc.want {
+			t.Errorf("%s: statusInterval = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

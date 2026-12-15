@@ -180,7 +180,7 @@ type RunnerScaleSetSpec struct {
 	MaxRunners int32 `json:"maxRunners,omitempty"`
 
 	// PollInterval is how often Forgejo is asked for waiting jobs.
-	// +kubebuilder:default="10s"
+	// +kubebuilder:default="3s"
 	// +optional
 	PollInterval metav1.Duration `json:"pollInterval,omitempty"`
 

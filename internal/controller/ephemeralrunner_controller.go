@@ -50,6 +50,13 @@ const (
 
 	// How often a live runner's Forgejo status is refreshed.
 	runnerStatusInterval = 15 * time.Second
+
+	// While a runner created for a job has not been seen busy yet, its
+	// status is refreshed this often, for up to jobPickupWindow after its
+	// creation: the moment it starts the job is what the startup and queue
+	// time metrics measure, and the pod is usually up within seconds.
+	jobPickupInterval = 2 * time.Second
+	jobPickupWindow   = 2 * time.Minute
 )
 
 // EphemeralRunnerReconciler registers one ephemeral Forgejo runner per
@@ -146,7 +153,18 @@ func (r *EphemeralRunnerReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 			return ctrl.Result{}, err
 		}
 	}
-	return ctrl.Result{RequeueAfter: runnerStatusInterval}, nil
+	return ctrl.Result{RequeueAfter: statusInterval(&er, time.Now())}, nil
+}
+
+// statusInterval is how long to wait before refreshing a live runner's
+// Forgejo status.
+func statusInterval(er *actionsv1alpha1.EphemeralRunner, now time.Time) time.Duration {
+	if er.Spec.JobHandle != "" &&
+		er.Status.Phase != actionsv1alpha1.EphemeralRunnerRunning &&
+		now.Sub(er.CreationTimestamp.Time) < jobPickupWindow {
+		return jobPickupInterval
+	}
+	return runnerStatusInterval
 }
 
 // ensureRegistration registers the runner once and returns its uuid. The
