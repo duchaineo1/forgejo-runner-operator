@@ -1,6 +1,6 @@
 module github.com/duchaineo1/forgejo-runner-operator
 
-go 1.27.1
+go 1.27.5
 
 require (
 	github.com/onsi/ginkgo/v2 v2.33.1
